@@ -134,6 +134,7 @@ body::after{
   cursor:pointer;padding:.25rem 0;transition:color .15s;width:auto;
 }
 .btn-back:hover{color:#fff}
+#g-home-btn{min-height:44px}
 .btn-back svg{width:16px;height:16px}
 
 /* ── INPUTS ── */
@@ -245,13 +246,13 @@ select option{background:#18181b}
 
 /* ── TIMER BAR ── */
 .timer-bar{
-  display:grid;grid-template-columns:1fr 1px 1fr 1px 1fr 1px 1fr;
+  display:grid;grid-template-columns:minmax(0,1fr) 1px minmax(0,1fr) 1px minmax(0,1fr) 1px minmax(0,1fr);
   background:var(--zinc-900);border:1px solid var(--zinc-800);
   border-radius:12px;overflow:hidden;
 }
 .timer-cell{padding:.65rem .4rem;text-align:center}
 .timer-cell .lbl{font-size:.55rem;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--zinc-600)}
-.timer-cell .val{font-family:var(--f-mono);font-size:1.1rem;font-weight:700;color:var(--zinc-200);margin-top:1px;font-variant-numeric:tabular-nums}
+.timer-cell .val{font-family:var(--f-mono);font-size:min(1.1rem,4.6vw);font-weight:700;color:var(--zinc-200);margin-top:1px;font-variant-numeric:tabular-nums}
 .timer-divider{background:var(--zinc-800)}
 
 /* ── POWERUP SLOTS ── */
@@ -271,7 +272,7 @@ select option{background:#18181b}
 /* ── NAV TABS ── */
 .nav-tabs{display:flex;gap:3px;background:var(--zinc-900);border-radius:11px;padding:3px;border:1px solid var(--zinc-800)}
 .nav-tab{
-  flex:1;padding:8px 4px;border:none;border-radius:8px;
+  flex:1;padding:8px 4px;min-height:44px;border:none;border-radius:8px;
   background:transparent;color:var(--zinc-500);
   font-family:var(--f-display);font-size:.72rem;font-weight:600;
   cursor:pointer;transition:all .15s;
@@ -305,7 +306,8 @@ select option{background:#18181b}
 .lb-rank.gold{color:#ffa022}
 .lb-rank.silver{color:#9ca3af}
 .lb-rank.bronze{color:#d97706}
-.lb-name{flex:1;font-size:16px;font-weight:700;color:#fff}
+.lb-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:700;color:#fff}
+.name-clip{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lb-kills{font-family:var(--f-mono);font-size:16px;font-weight:800;color:#fff}
 
 /* ── ADMIN PLAYER ROW ── */
@@ -670,8 +672,8 @@ select option{background:#18181b}
       <input id="ca" placeholder="bijv. Centrum Helmond"/>
     </div>
     <div class="input-group">
-      <label class="input-label">Lobbycode <span style="font-weight:500;color:rgba(255,255,255,.4)">(optioneel — laat leeg voor automatisch)</span></label>
-      <input id="custom-lobby-code" placeholder="bijv. DAAN1" maxlength="8"
+      <label class="input-label">Lobbycode <span style="font-weight:500;color:rgba(255,255,255,.4)">(optioneel, 5 letters/cijfers — laat leeg voor automatisch)</span></label>
+      <input id="custom-lobby-code" placeholder="bijv. DAAN1" maxlength="5"
         style="text-transform:uppercase;letter-spacing:.22em;font-family:var(--f-mono);font-weight:700"/>
     </div>
   </div>
@@ -958,9 +960,9 @@ select option{background:#18181b}
   <!-- HEADER -->
   <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
     <div>
-      <button class="btn-back" onclick="go('s-home')">
+      <button class="btn-back" id="g-home-btn" onclick="leaveGameTap(this)">
         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" d="M15 19l-7-7 7-7"/></svg>
-        Home
+        <span id="g-home-lbl">Home</span>
       </button>
       <div style="display:flex;gap:.35rem;align-items:center;margin-top:4px;flex-wrap:wrap">
         <span class="badge badge-alive" id="g-status"><span class="dot dot-green dot-pulse" style="margin-right:2px"></span>Alive</span>
@@ -1001,6 +1003,7 @@ select option{background:#18181b}
   </div>
 
   <!-- ALERTS -->
+  <div id="gps-warn" class="alert alert-danger" style="display:none">Je locatie staat uit. Zet locatie aan voor deze site (instellingen van je browser) en herlaad. Zonder locatie kun je niemand raken en ziet niemand jou.</div>
   <div id="outside-warn" class="alert alert-danger">Buiten de zone — keer terug! (<span id="outside-timer">2:00</span>)</div>
   <div id="grace-banner" class="alert alert-info">Grace period — niemand kan geëlimineerd worden. Verstoppen! <strong id="grace-timer">5:00</strong></div>
 
@@ -1046,7 +1049,7 @@ select option{background:#18181b}
   </div>
 
   <!-- RAAK FOTO OVERLAY -->
-  <div id="raak-overlay" style="display:none;position:fixed;inset:0;z-index:9998;background:rgba(9,9,11,.96);backdrop-filter:blur(8px);flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:2rem;text-align:center">
+  <div id="raak-overlay" style="display:none;position:fixed;inset:0;z-index:9998;overflow-y:auto;background:rgba(9,9,11,.96);backdrop-filter:blur(8px);flex-direction:column;align-items:center;justify-content:safe center;gap:1rem;padding:2rem;text-align:center">
     <div style="font-size:1.1rem;font-weight:700;color:var(--zinc-200)" id="raak-overlay-name">Doelwit</div>
     <div class="surface" style="width:100%;max-width:360px;padding:1rem">
       <div class="subtitle" style="margin-bottom:.5rem">Signalement</div>
@@ -1264,6 +1267,8 @@ let G = {
 // ══════════════════════════════════════════════════════
 // HELPERS
 // ══════════════════════════════════════════════════════
+// Tekst uit de database (namen, nummers, teamnamen) nooit als HTML in de pagina zetten
+function esc(s){return String(s??'').replace(/[&<>"'`]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));}
 function allPlayers(){return G.teams.flatMap((t,ti)=>t.players.map(p=>({...p,team:t.name,teamIdx:ti})));}
 function getEnabledPUs(){return Object.keys(ALL_POWERUPS).filter(k=>CFG.enabledPU[k]&&(k!=='revive'||CFG.mode==='teams'));}
 function generatePlayerNumber(idx){const base=10000+idx*7+Math.floor(Math.random()*100);return String(base).slice(0,5).padStart(5,'0');}
@@ -1286,7 +1291,8 @@ function go(id) {
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   window.scrollTo(0,0);
-  if(prev==='s-game'&&id!=='s-game'&&id!=='s-admin') stopGame();
+  // Signalement aanpassen of het adminscherm is geen 'spel verlaten': dan blijven klok, GPS en kaart lopen
+  if(prev==='s-game'&&id!=='s-game'&&id!=='s-admin'&&id!=='s-signalement') stopGame();
   if(id==='s-home'){clearSession();G.gameStartTimestamp=null;}
   const abl=document.getElementById('admin-back-lbl');if(abl)abl.textContent=map?'Terug naar spel':'Home';
   if (id==='s-game') {
@@ -1297,6 +1303,15 @@ function go(id) {
   if (id==='s-rules') renderRulesPU();
   if (id==='s-signalement') renderRaakPlayerList();
   if (id==='s-game') renderRaakPlayerList();
+}
+
+// Spel verlaten kost je je plek: eerst vragen (tweede tik binnen 4 s), zonder systeemvenster
+let _leaveTimer=null;
+function leaveGameTap(btn){
+  const lbl=document.getElementById('g-home-lbl');
+  if(btn.dataset.armed==='1'){clearTimeout(_leaveTimer);btn.dataset.armed='';if(lbl)lbl.textContent='Home';go('s-home');return;}
+  btn.dataset.armed='1';if(lbl)lbl.textContent='Spel verlaten? Tik nog eens';
+  _leaveTimer=setTimeout(()=>{btn.dataset.armed='';if(lbl)lbl.textContent='Home';},4000);
 }
 
 function toast(msg, type='') {
@@ -1471,17 +1486,17 @@ function renderRaakPlayerList() {
   list.innerHTML = spelers.map(p => {
     const sig = p.signalement ? signalementsText(p.signalement) : '— geen signalement —';
     const teamLabel = CFG.mode === 'teams' && p.teamIdx !== undefined
-      ? `<span style="font-size:.7rem;color:var(--zinc-500);margin-left:4px">${G.teams[p.teamIdx]?.name||''}</span>` : '';
+      ? `<span style="font-size:.7rem;color:var(--zinc-500);margin-left:4px">${esc(G.teams[p.teamIdx]?.name||'')}</span>` : '';
     const isEnemy = CFG.mode !== 'teams' || p.teamIdx !== G.myTeam;
     if (!isEnemy) return ''; // teamgenoot overslaan
     return `<div class="surface" style="padding:.75rem 1rem;cursor:pointer;border:1px solid transparent;transition:border-color .2s"
-      onclick="openRaakOverlay('${p.number}')"
+      data-num="${esc(p.number)}" onclick="openRaakOverlay(this.dataset.num)"
       onmouseenter="this.style.borderColor='var(--rose)'" onmouseleave="this.style.borderColor='transparent'">
-      <div style="display:flex;align-items:center;justify-content:space-between">
-        <div style="font-weight:600;font-size:.95rem">${p.name}${teamLabel}</div>
-        <div style="font-size:.8rem;color:var(--zinc-400)">${p.lives} lev${p.lives===1?'en':'ens'}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
+        <div class="name-clip" style="font-weight:600;font-size:.95rem">${esc(p.name)}${teamLabel}</div>
+        <div style="font-size:.8rem;color:var(--zinc-400);flex-shrink:0">${esc(p.lives)} lev${p.lives===1?'en':'ens'}</div>
       </div>
-      <div style="font-size:.8rem;color:var(--zinc-400);margin-top:.2rem">${sig}</div>
+      <div style="font-size:.8rem;color:var(--zinc-400);margin-top:.2rem">${esc(sig)}</div>
     </div>`;
   }).join('');
 }
@@ -1557,7 +1572,12 @@ async function checkRaak() {
   } else {
     // GPS niet OK → override aanbieden
     resultEl.style.cssText = 'display:block;padding:.75rem 1rem;border-radius:10px;width:100%;max-width:280px;font-size:.9rem;font-weight:600;background:var(--amber-muted);color:var(--amber)';
-    resultEl.textContent = '⚠ GPS niet binnen 25m — gebruik AI-override als je zeker weet dat je naast ' + target.name + ' staat.';
+    // Zeg waarom de GPS-controle niet lukt
+    resultEl.textContent = !G.gpsLat
+      ? '⚠ Jouw locatie staat uit of is nog niet gevonden, dus de GPS-controle kan niet. Zet locatie aan, of gebruik de AI-override als je zeker weet dat je naast ' + target.name + ' staat.'
+      : !targetPos
+      ? '⚠ Van ' + target.name + ' is (nog) geen locatie bekend. Gebruik de AI-override als je zeker weet dat je naast ' + target.name + ' staat.'
+      : '⚠ GPS niet binnen 25m — gebruik AI-override als je zeker weet dat je naast ' + target.name + ' staat.';
     document.getElementById('raak-override-btn').style.display = 'block';
   }
 }
@@ -1807,7 +1827,7 @@ async function createLobby(){
 
   const customCodeInput=document.getElementById('custom-lobby-code');
   const customCode=customCodeInput?customCodeInput.value.trim().toUpperCase():'';
-  if(customCode&&!/^[A-Z0-9]{3,8}$/.test(customCode)){toast('Lobbycode mag 3-8 letters/cijfers zijn','red');return;}
+  if(customCode&&!/^[A-Z0-9]{5}$/.test(customCode)){toast('Lobbycode moet precies 5 letters/cijfers zijn','red');return;}
 
   if(btn){btn.textContent='Code controleren...';btn.disabled=true;}
   const codeResult=await validateAccessCode(code);
@@ -1870,7 +1890,30 @@ async function createLobby(){
     });
     return;
   }
-  startWithCode(customCode||(n.toUpperCase().slice(0,3)+(Math.floor(Math.random()*90)+10)));
+  // Automatische code: 3 letters uit de naam + 2 cijfers. Alleen A-Z/0-9 (anders kun je hem niet intikken),
+  // en eerst kijken of hij vrij is: anders overschrijf je de lobby van een ander met dezelfde code.
+  const prefix=(n.toUpperCase().replace(/[^A-Z0-9]/g,'')+'XXX').slice(0,3);
+  const autoCode=()=>prefix+(Math.floor(Math.random()*90)+10);
+  if(DEMO_MODE||!db){startWithCode(autoCode());return;}
+  if(btn){btn.textContent='Code kiezen...';btn.disabled=true;}
+  function pickFree(tries){
+    const c=autoCode();
+    const t=new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000));
+    Promise.race([db.ref('lobbies/'+c).once('value'),t]).then(snap=>{
+      const e=snap.val();
+      if(e&&!(e.expiresAt&&Date.now()>e.expiresAt)){
+        if(tries<15)return pickFree(tries+1);
+        toast('Geen vrije lobbycode gevonden — vul zelf een code in','red');
+        if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}
+        return;
+      }
+      startWithCode(c);
+    }).catch(()=>{
+      toast('Kon lobbycode niet controleren — controleer je internet en probeer opnieuw','red');
+      if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}
+    });
+  }
+  pickFree(0);
 }
 
 // Called when user taps "Overslaan" during GPS hang
@@ -1959,15 +2002,15 @@ function _doRenderLobbyView(){
     el.innerHTML=G.teams.map(t=>{
       const tc=TEAM_COLORS[t.color];
       return `<div class="team-chip" style="border-color:${tc.border}40;background:${tc.fill};margin-bottom:.45rem">
-        <div style="font-size:.75rem;font-weight:700;color:${tc.border};margin-bottom:.4rem;letter-spacing:.5px;text-transform:uppercase">${t.name} — ${t.players.length} spelers</div>
-        ${t.players.map(p=>`<div style="display:flex;justify-content:space-between;font-size:.82rem;padding:2px 0"><span style="color:var(--zinc-300)">${p.name}</span><span style="font-family:var(--f-mono);color:var(--zinc-500)">${p.number}</span></div>`).join('')}
+        <div class="name-clip" style="font-size:.75rem;font-weight:700;color:${tc.border};margin-bottom:.4rem;letter-spacing:.5px;text-transform:uppercase">${esc(t.name)} — ${t.players.length} spelers</div>
+        ${t.players.map(p=>`<div style="display:flex;justify-content:space-between;gap:.5rem;font-size:.82rem;padding:2px 0"><span class="name-clip" style="color:var(--zinc-300)">${esc(p.name)}</span><span style="font-family:var(--f-mono);color:var(--zinc-500)">${esc(p.number)}</span></div>`).join('')}
       </div>`;
     }).join('');
   }else{
     el.innerHTML='<div class="surface-flat">'+allPlayers().slice(0,12).map((p,i,arr)=>`
       <div class="player-row" style="${i===arr.length-1?'border-bottom:none':''}">
-        <span class="player-row-name">${p.name}</span>
-        <span class="player-row-num">${p.number}</span>
+        <span class="player-row-name name-clip">${esc(p.name)}</span>
+        <span class="player-row-num">${esc(p.number)}</span>
       </div>`).join('')+'</div>';
   }
 }
@@ -1976,7 +2019,7 @@ function renderLobbySettings(){
   const el=document.getElementById('lobby-settings-preview'); if(!el) return;
   const radiusStr=CFG.radiusMeters>=1000?(CFG.radiusMeters/1000).toFixed(1)+' km':CFG.radiusMeters+' m';
   const items=[['Modus',CFG.mode==='ffa'?'FFA':`${CFG.numTeams}×${CFG.teamSize}`],['Duur',CFG.gameDurMin+' min'],['Grace',CFG.gracePeriodMin+' min'],['Speelveld',radiusStr],['Levens',CFG.lives+'x'],['Buiten zone',Math.floor(CFG.outsideTimeSec/60)+':'+String(CFG.outsideTimeSec%60).padStart(2,'0')],['Pulse',CFG.pulseIntervalMin+' min'],['Zone rot.',CFG.zoneRotMin+' min']];
-  el.innerHTML=items.map(([k,v])=>`<div style="border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:15px 16px"><div style="font-size:11px;letter-spacing:.12em;font-weight:600;text-transform:uppercase;color:rgba(255,255,255,.4);margin-bottom:7px">${k}</div><div style="font-family:var(--f-mono);font-size:18px;font-weight:800;color:#fff">${v}</div></div>`).join('');
+  el.innerHTML=items.map(([k,v])=>`<div style="border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:15px 16px"><div style="font-size:11px;letter-spacing:.12em;font-weight:600;text-transform:uppercase;color:rgba(255,255,255,.4);margin-bottom:7px">${k}</div><div style="font-family:var(--f-mono);font-size:18px;font-weight:800;color:#fff">${esc(v)}</div></div>`).join('');
 }
 
 // ══════════════════════════════════════════════════════
@@ -1984,6 +2027,10 @@ function renderLobbySettings(){
 // ══════════════════════════════════════════════════════
 function startGame(){
   if(!G.gameStartTimestamp) G.gameStartTimestamp=Date.now();
+  G.gameStarted=true; // ook bij de host: anders geeft zijn telefoon zijn plek nooit door
+  // Vanaf de start blijft een speler in de lobby staan als de verbinding even wegvalt (tunnel, slapende telefoon, herladen).
+  // Anders haalt de database hem eruit en maakt herladen hem weer levend met volle levens.
+  if(!DEMO_MODE&&db&&lobbyRef&&G.playerNumber){try{lobbyRef.child('players/'+G.playerNumber).onDisconnect().cancel();}catch(e){}}
   G.gameTotalS=CFG.gameDurMin*60; G.pulseS=CFG.pulseIntervalMin*60; G.zoneRotS=CFG.zoneRotMin*60; G.gameElapsedS=0;
   G.lives=CFG.lives; G.maxLives=CFG.lives;
   G.graceRemaining=CFG.gracePeriodMin*60; G.graceActive=true;
@@ -2001,6 +2048,7 @@ function startGame(){
   renderPU();startTimers();
   const adminTab=document.getElementById('tab-admin-btn');if(adminTab)adminTab.style.display=G.isHost?'':'none';
   if(!DEMO_MODE&&db&&G.isHost)syncGameStartToFirebase();
+  saveSession(); // starttijd bewaren: na herladen loopt de klok (en de grace-tijd) dan door in plaats van opnieuw te beginnen
   go('s-signalement');
 }
 
@@ -2051,7 +2099,7 @@ function initMap(){
     subdomains:'abc',maxZoom:20,maxNativeZoom:19,className:'map-dark'
   }).addTo(map);
   const myIcon=L.divIcon({html:'<div style="display:flex;flex-direction:column;align-items:center;gap:5px"><div style="width:26px;height:26px;background:#fff;border-radius:50%;border:3px solid #ff2d6f;display:flex;align-items:center;justify-content:center;box-shadow:0 0 16px rgba(255,45,111,.8)"><div style="width:9px;height:9px;border-radius:50%;background:#ff2d6f"></div></div><span style="font-size:11px;font-weight:800;color:#fff;background:rgba(20,12,15,.75);padding:2px 8px;border-radius:6px;animation:meBlink 2s ease-in-out infinite">JIJ</span></div>',iconSize:[60,50],iconAnchor:[30,18],className:''});
-  myMarker=L.marker([CENTER.lat,CENTER.lng],{icon:myIcon}).addTo(map).bindPopup('Jij ('+G.name+')');
+  myMarker=L.marker([CENTER.lat,CENTER.lng],{icon:myIcon}).addTo(map).bindPopup('Jij ('+esc(G.name)+')');
   function drawZoneMask(r){
     if(deadOverlay)deadOverlay.remove();
     const lat=CENTER.lat,lng=CENTER.lng;
@@ -2074,13 +2122,14 @@ function initMap(){
     watchId=navigator.geolocation.watchPosition(pos=>{
       const lat=pos.coords.latitude,lng=pos.coords.longitude;
       G.gpsLat=lat;G.gpsLng=lng;
+      const gw=document.getElementById('gps-warn');if(gw)gw.style.display='none';
       if(myMarker)myMarker.setLatLng([lat,lng]);
       const dist=map.distance([lat,lng],[CENTER.lat,CENTER.lng]);
       const progress=G.gameElapsedS/G.gameTotalS;
       const currentR=MAX_RADIUS-(MAX_RADIUS-MAX_RADIUS*(CFG.shrinkPct/100))*progress;
       G.isOutside=dist>currentR;
       syncPositionToFirebase(lat,lng); // throttled background sync
-    },()=>{},{enableHighAccuracy:true,maximumAge:5000});
+    },err=>{const gw=document.getElementById('gps-warn');if(gw){if(err&&err.code===1)gw.textContent='Je locatie staat uit. Zet locatie aan voor deze site (instellingen van je browser) en herlaad. Zonder locatie kun je niemand raken en ziet niemand jou.';else gw.textContent='Je locatie wordt niet gevonden. Ga even naar buiten of wacht een moment.';gw.style.display='block';}},{enableHighAccuracy:true,maximumAge:5000});
   }
 }
 
@@ -2262,9 +2311,10 @@ function startTimers(){
     }
   },1000);
   tGame=setInterval(()=>{
-    G.gameElapsedS++;
+    // Klok op echte tijd: een telefoon die even sliep, loopt anders achter
+    G.gameElapsedS=G.gameStartTimestamp?Math.max(0,Math.floor((Date.now()-G.gameStartTimestamp)/1000)):G.gameElapsedS+1;
     const rem=G.gameTotalS-G.gameElapsedS;
-    if(rem<=0){clearInterval(tGame);toast('Spel afgelopen!');return;}
+    if(rem<=0){clearInterval(tGame);const el0=document.getElementById('game-time-cd');if(el0)el0.textContent='0:00';toast('Spel afgelopen! Bekijk de stand.','green');if(document.querySelector('.screen.active')?.id==='s-game')switchTab('lb');return;}
     const el=document.getElementById('game-time-cd');if(el)el.textContent=Math.floor(rem/60)+':'+String(rem%60).padStart(2,'0');
     updateZoneSize();
   },1000);
@@ -2337,11 +2387,11 @@ function renderLeaderboard(){
   const el=document.getElementById('lb-list'); if(!el) return;
   if(CFG.mode==='teams'){
     const ts=G.teams.map(t=>({...t,kills:t.players.reduce((s,p)=>s+p.kills,0),aliveCount:t.players.filter(p=>p.alive).length,teamAlive:t.players.some(p=>p.alive)})).sort((a,b)=>{if(a.teamAlive&&!b.teamAlive)return-1;if(!a.teamAlive&&b.teamAlive)return 1;return b.kills-a.kills;});
-    el.innerHTML=ts.map((t,i)=>{const tc=TEAM_COLORS[t.color];return`<div class="lb-row" style="border-left:3px solid ${tc.border}40"><div class="lb-rank ${i===0?'gold':i===1?'silver':i===2?'bronze':''}">${i+1}</div><div style="width:8px;height:8px;border-radius:50%;background:${tc.border}"></div><div class="lb-name">${t.name}</div><span style="font-size:.72rem;color:var(--zinc-500)">${t.aliveCount}/${t.players.length}</span><div class="lb-kills">${t.kills}</div><span class="badge ${t.teamAlive?'badge-alive':'badge-dead'}">${t.teamAlive?'alive':'out'}</span></div>`;}).join('')+
+    el.innerHTML=ts.map((t,i)=>{const tc=TEAM_COLORS[t.color];return`<div class="lb-row" style="border-left:3px solid ${tc.border}40"><div class="lb-rank ${i===0?'gold':i===1?'silver':i===2?'bronze':''}">${i+1}</div><div style="width:8px;height:8px;border-radius:50%;background:${tc.border}"></div><div class="lb-name">${esc(t.name)}</div><span style="font-size:.72rem;color:var(--zinc-500)">${t.aliveCount}/${t.players.length}</span><div class="lb-kills">${t.kills}</div><span class="badge ${t.teamAlive?'badge-alive':'badge-dead'}">${t.teamAlive?'alive':'out'}</span></div>`;}).join('')+
     '<div class="subtitle" style="padding:.65rem 0 .4rem">Individueel</div>'+
-    allPlayers().sort((a,b)=>b.kills-a.kills).slice(0,8).map((p,i)=>{const tc=TEAM_COLORS[G.teams[p.teamIdx]?.color||0];return`<div class="lb-row"><div class="lb-rank" style="font-size:.85rem">${i+1}</div><div style="width:6px;height:6px;border-radius:50%;background:${tc.dot}"></div><div class="lb-name">${p.name}</div><span class="mono" style="font-size:.8rem;color:var(--zinc-500)">${p.number}</span><div class="lb-kills">${p.kills}</div><span class="badge ${p.alive?'badge-alive':'badge-dead'}">${p.alive?'alive':'out'}</span></div>`;}).join('');
+    allPlayers().sort((a,b)=>b.kills-a.kills).slice(0,8).map((p,i)=>{const tc=TEAM_COLORS[G.teams[p.teamIdx]?.color||0];return`<div class="lb-row"><div class="lb-rank" style="font-size:.85rem">${i+1}</div><div style="width:6px;height:6px;border-radius:50%;background:${tc.dot}"></div><div class="lb-name">${esc(p.name)}</div><span class="mono" style="font-size:.8rem;color:var(--zinc-500)">${esc(p.number)}</span><div class="lb-kills">${esc(p.kills)}</div><span class="badge ${p.alive?'badge-alive':'badge-dead'}">${p.alive?'alive':'out'}</span></div>`;}).join('');
   }else{
-    el.innerHTML=allPlayers().sort((a,b)=>{if(a.alive&&!b.alive)return-1;if(!a.alive&&b.alive)return 1;return b.kills-a.kills;}).map((p,i)=>`<div class="lb-row"><div class="lb-rank ${i===0?'gold':i===1?'silver':i===2?'bronze':''}">${i+1}</div><div class="lb-name">${p.name}</div><span class="mono" style="font-size:.8rem;color:var(--zinc-500)">${p.number}</span><div class="lb-kills">${p.kills}</div><span class="badge ${p.alive?'badge-alive':'badge-dead'}">${p.alive?'alive':'out'}</span></div>`).join('');
+    el.innerHTML=allPlayers().sort((a,b)=>{if(a.alive&&!b.alive)return-1;if(!a.alive&&b.alive)return 1;return b.kills-a.kills;}).map((p,i)=>`<div class="lb-row"><div class="lb-rank ${i===0?'gold':i===1?'silver':i===2?'bronze':''}">${i+1}</div><div class="lb-name">${esc(p.name)}</div><span class="mono" style="font-size:.8rem;color:var(--zinc-500)">${esc(p.number)}</span><div class="lb-kills">${esc(p.kills)}</div><span class="badge ${p.alive?'badge-alive':'badge-dead'}">${p.alive?'alive':'out'}</span></div>`).join('');
   }
 }
 
@@ -2349,13 +2399,13 @@ function renderAdmin(){
   const el=document.getElementById('admin-list'); if(!el) return;
   el.innerHTML=G.teams.map((t,ti)=>{
     const tc=TEAM_COLORS[t.color];
-    const header=CFG.mode==='teams'?`<div style="font-size:.65rem;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:${tc.border};margin-bottom:.4rem">${t.name}</div>`:'';
+    const header=CFG.mode==='teams'?`<div style="font-size:.65rem;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:${tc.border};margin-bottom:.4rem">${esc(t.name)}</div>`:'';
     return header+t.players.map((p,pi)=>`
       <div class="admin-row">
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap">
-            <span style="font-weight:600;font-size:.88rem">${p.name}</span>
-            <span class="mono" style="font-size:.8rem;color:var(--zinc-500)">${p.number}</span>
+            <span class="name-clip" style="font-weight:600;font-size:.88rem">${esc(p.name)}</span>
+            <span class="mono" style="font-size:.8rem;color:var(--zinc-500)">${esc(p.number)}</span>
             <span class="badge ${p.alive?'badge-alive':'badge-dead'}">${p.alive?'alive':'out'}</span>
             ${p.hasShield?`<span class="badge" style="background:var(--rose-muted);color:var(--rose);font-size:.65rem">Schild</span>`:''}
           </div>
@@ -2367,7 +2417,7 @@ function renderAdmin(){
         </div>
       </div>`).join('');
   }).join('');
-  const log=document.getElementById('admin-log');if(log)log.innerHTML=G.adminLog.slice(-8).reverse().map(l=>`<div style="padding:2px 0;border-bottom:1px solid var(--zinc-800)">${l}</div>`).join('');
+  const log=document.getElementById('admin-log');if(log)log.innerHTML=G.adminLog.slice(-8).reverse().map(l=>`<div style="padding:2px 0;border-bottom:1px solid var(--zinc-800)">${esc(l)}</div>`).join('');
 }
 
 function adminLogin(){
@@ -2415,11 +2465,13 @@ function adminLogin(){
   }
 }
 
-function adminRevive(ti,pi){G.teams[ti].players[pi].alive=true;G.teams[ti].players[pi].lives=Math.max(1,Math.floor(G.maxLives/2));addLog(G.teams[ti].players[pi].name+' herleefd');toast(G.teams[ti].players[pi].name+' herleefd!','green');playSound('powerup');updAlive();renderAdmin();}
-function adminElim(ti,pi){G.teams[ti].players[pi].alive=false;G.teams[ti].players[pi].lives=0;addLog(G.teams[ti].players[pi].name+' geëlimineerd');toast(G.teams[ti].players[pi].name+' geëlimineerd','red');playSound('kill');updAlive();renderAdmin();}
+// Admin-knoppen schrijven naar de database, zodat het voor iedereen geldt (niet alleen op de telefoon van de host)
+function adminSyncPlayer(p){if(DEMO_MODE||!db||!lobbyRef||!p||!p.number)return;lobbyRef.child('players/'+p.number).update({alive:p.alive,lives:p.lives});lobbyRef.child('gameState/players/'+p.number).set({alive:p.alive,lives:p.lives});}
+function adminRevive(ti,pi){const p=G.teams[ti].players[pi];p.alive=true;p.lives=Math.max(1,Math.floor(G.maxLives/2));adminSyncPlayer(p);addLog(p.name+' herleefd');toast(p.name+' herleefd!','green');playSound('powerup');updAlive();renderAdmin();}
+function adminElim(ti,pi){const p=G.teams[ti].players[pi];p.alive=false;p.lives=0;adminSyncPlayer(p);addLog(p.name+' geëlimineerd');toast(p.name+' geëlimineerd','red');playSound('kill');updAlive();renderAdmin();}
 function adminTriggerPulse(){addLog('Admin: pulse');triggerPulse();}
 function adminRotateZone(){rotateZone();addLog('Admin: zone geroteerd');}
-function adminEndGame(){addLog('Spel beëindigd');toast('Spel beëindigd!','red');playSound('eliminated');setTimeout(()=>go('s-home'),1500);}
+function adminEndGame(){if(!DEMO_MODE&&db&&lobbyRef)lobbyRef.child('ended').set(true);addLog('Spel beëindigd');toast('Spel beëindigd!','red');playSound('eliminated');setTimeout(()=>go('s-home'),1500);}
 function addLog(msg){const t=new Date();G.adminLog.push(`[${t.getHours()}:${String(t.getMinutes()).padStart(2,'0')}] ${msg}`);}
 
 // ══════════════════════════════════════════════════════
@@ -2435,7 +2487,7 @@ function syncLobbyToFirebase(){
     const arr=Object.values(players);
     if(CFG.mode==='teams'){G.teams.forEach(t=>t.players=[]);arr.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});}
     else{G.teams[0].players=arr;}
-    renderLobbyView();
+    renderLobbyView();if(G.gameStarted){updAlive();if(document.getElementById('tab-enter-content')?.style.display==='block')renderRaakPlayerList();}
   });
   lobbyRef.child('players/'+G.playerNumber).set({name:G.name,number:G.playerNumber,kills:0,alive:true,lives:CFG.lives,teamIdx:G.myTeam,isHost:true});
   setupShieldHitListener();
@@ -2446,11 +2498,11 @@ function joinLobbyFirebase(code,name){
   lobbyRef=db.ref('lobbies/'+code);
   lobbyRef.once('value',snap=>{
     const data=snap.val();
-    if(!data){toast('Lobby niet gevonden — controleer de code','red');go('s-join');return;}
+    if(!data){toast('Lobby niet gevonden — controleer de code','red');go('s-home');return;}
     if(data.expiresAt&&Date.now()>data.expiresAt){
       toast('Deze lobby is verlopen (72 uur voorbij)','red');
       lobbyRef.remove();
-      go('s-join');return;
+      go('s-home');return;
     }
     Object.assign(CFG,data.cfg);
     CENTER=data.center||CENTER;
@@ -2474,7 +2526,7 @@ function joinLobbyFirebase(code,name){
     // Claim een uniek spelernummer via een Firebase-transactie: voorkomt dat twee
     // spelers die toevallig hetzelfde random nummer kregen elkaars data overschrijven.
     function claimNumber(attempt){
-      if(attempt>10){toast('Kon geen vrij spelernummer vinden — probeer opnieuw te joinen','red');go('s-join');return;}
+      if(attempt>10){toast('Kon geen vrij spelernummer vinden — probeer opnieuw te joinen','red');go('s-home');return;}
       const selfData={name,number:G.playerNumber,kills:0,alive:true,lives:CFG.lives,teamIdx:G.myTeam,isHost:false};
       lobbyRef.child('players/'+G.playerNumber).transaction(current=>{
         if(current===null||current===undefined)return selfData;
@@ -2498,7 +2550,7 @@ function joinLobbyFirebase(code,name){
           const arr=Object.values(players);
           if(CFG.mode==='teams'){G.teams=CFG.teamNames.slice(0,CFG.numTeams).map((nm,i)=>({name:nm,color:i%4,players:[]}));arr.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});}
           else{G.teams=[{name:'FFA',color:0,players:arr}];}
-          renderLobbyView();renderLobbySettings();
+          renderLobbyView();renderLobbySettings();if(G.gameStarted){updAlive();if(document.getElementById('tab-enter-content')?.style.display==='block')renderRaakPlayerList();}
         });
         lobbyRef.child('started').on('value',snap2=>{if(snap2.val()===true&&!G.gameStarted){G.gameStarted=true;startGame();}});
         lobbyRef.child('gameState').on('value',snap2=>{
@@ -2511,7 +2563,7 @@ function joinLobbyFirebase(code,name){
     claimNumber(0);
   },err=>{
     toast('Kon lobby niet ophalen ('+err.code+') — controleer je verbinding','red');
-    go('s-join');
+    go('s-home');
   });
 }
 
@@ -2561,6 +2613,24 @@ function handleLifeLossHit(byName){
 
 function setupShieldHitListener(){
   if(DEMO_MODE||!db||!lobbyRef)return;
+  // Eigen levens volgen: wie zijn laatste leven verliest, krijgt het scherm "Geëlimineerd"
+  lobbyRef.child('players/'+G.playerNumber).on('value',snap=>{
+    const d=snap.val(); if(!d||typeof d!=='object')return;
+    if(typeof d.lives==='number'&&d.lives!==G.lives){G.lives=d.lives;renderHearts(document.getElementById('g-hearts'),G.lives,G.maxLives);}
+    if(d.alive===false&&G.alive!==false&&G.gameStarted){
+      G.alive=false;playSound('eliminated');toast('Je bent geëlimineerd!','red');
+      const ek=document.getElementById('elim-kills');if(ek)ek.textContent=G.kills;
+      setTimeout(()=>go('s-elim'),1200);
+    }
+  });
+  // De host beëindigt het spel: iedereen stopt
+  lobbyRef.child('ended').on('value',snap=>{
+    if(snap.val()!==true||G.isHost)return;
+    const on=document.querySelector('.screen.active')?.id;
+    if(!['s-game','s-signalement','s-elim','s-lobby'].includes(on))return;
+    toast('De host heeft het spel beëindigd','red');
+    setTimeout(()=>go('s-home'),1500);
+  });
   lobbyRef.child('shieldHits/'+G.playerNumber).on('value',snap=>{
     const hit=snap.val();
     if(!hit)return;
@@ -2677,7 +2747,7 @@ function tryRestoreSession(){
       const all=Object.values(d);
       if(CFG.mode==='teams'){G.teams.forEach(t=>t.players=[]);all.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});}
       else{G.teams[0].players=all;}
-      if(!G.gameStarted)renderLobbyView();
+      if(!G.gameStarted)renderLobbyView();if(G.gameStarted){updAlive();if(document.getElementById('tab-enter-content')?.style.display==='block')renderRaakPlayerList();}
     });
     lobbyRef.child('started').on('value',snap2=>{
       if(snap2.val()===true&&!G.gameStarted){G.gameStarted=true;startGame();}
@@ -2697,7 +2767,11 @@ function tryRestoreSession(){
       G.gameStarted=false;
       startGame();
       G.gameElapsedS=elapsed; // override na reset door startGame
-      setTimeout(()=>go('s-game'),100);
+      // Grace-tijd niet opnieuw laten beginnen na herladen
+      G.graceRemaining=Math.max(0,CFG.gracePeriodMin*60-elapsed);
+      if(G.graceRemaining<=0){G.graceActive=false;const gb=document.getElementById('grace-banner');if(gb)gb.style.display='none';}
+      if(me){G.lives=me.lives;G.alive=me.alive!==false;renderHearts(document.getElementById('g-hearts'),G.lives,G.maxLives);}
+      setTimeout(()=>go(G.alive===false?'s-elim':'s-game'),100); // wie al uit is, ziet na herladen het scherm Geëlimineerd
       toast('Welkom terug — spel loopt nog!','green');
     }else{
       renderLobbyView();renderLobbySettings();
@@ -2766,6 +2840,13 @@ initFirebase();
 renderPUToggles();renderRulesPU();updTeamNames();updTeamSummary();updGrace();updRadius();updSettingsPreview();renderLobbyView();renderLobbySettings();
 initPinBoxes();
 tryRestoreSession();
+// Telefoon komt terug uit de zak/slaapstand: databaseverbinding meteen opnieuw opbouwen,
+// anders kan het lang duren voor treffers, uitschakelingen of 'spel beëindigd' weer binnenkomen.
+document.addEventListener('visibilitychange',()=>{
+  // alleen tijdens het spel: in de lobby haalt verbreken een meespeler nog uit de lijst
+  if(document.visibilityState!=='visible'||DEMO_MODE||!db||!G.gameStarted)return;
+  try{db.goOffline();db.goOnline();}catch(e){}
+});
 initHunterCanvas();
 try{if(window.lucide)window.lucide.createIcons();}catch(e){}
 </script>
