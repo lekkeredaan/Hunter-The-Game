@@ -1534,7 +1534,15 @@ function onRaakFotoChosen(input) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = async e => {
-    raakShotBase64 = e.target.result;
+    // Telefoonfoto's zijn 3-10 MB; de server neemt maximaal 4,5 MB aan en de AI heeft genoeg aan 1024 px.
+    // Daarom eerst verkleinen. Lukt dat niet (rare bestandsvorm), dan de foto zoals hij is.
+    try{
+      const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=e.target.result;});
+      const sc=Math.min(1,1024/Math.max(img.width,img.height));
+      const cv=document.createElement('canvas');cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      raakShotBase64=cv.toDataURL('image/jpeg',0.8);
+    }catch(err){raakShotBase64=e.target.result;}
     document.getElementById('raak-shot-img').src = raakShotBase64;
     document.getElementById('raak-shot-preview').style.display = 'block';
     document.getElementById('raak-foto-btn').textContent = '📷 Opnieuw maken';

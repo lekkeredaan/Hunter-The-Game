@@ -13,7 +13,8 @@ function getApp() {
 
 module.exports = async (req, res) => {
   const authHeader = req.headers.authorization || '';
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  // Zonder ingesteld geheim mag niemand binnen (anders klopt 'Bearer undefined')
+  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     res.status(401).json({ error: 'Unauthorized' });
     return;
   }

@@ -13,6 +13,14 @@ module.exports = async (req, res) => {
       return res.status(400).json({ error: 'shotBase64 en signalement zijn verplicht' });
     }
 
+    // Invoer controleren: de foto is tekst van maximaal ~3 MB, de signalementvelden zijn korte woorden
+    if (typeof shotBase64 !== 'string' || shotBase64.length > 3_000_000 || typeof signalement !== 'object' || Array.isArray(signalement)) {
+      return res.status(400).json({ error: 'Ongeldige invoer' });
+    }
+    for (const k of ['lengte','bovenKleur','bovenType','onderKleur','onderType','hoofd','baard','huid']) {
+      if (signalement[k] != null && (typeof signalement[k] !== 'string' || signalement[k].length > 30)) return res.status(400).json({ error: 'Ongeldige invoer' });
+    }
+
     const shotBase64Clean = shotBase64.replace(/^data:image\/\w+;base64,/, '');
 
     // Bouw een leesbare signalementsomschrijving
@@ -77,6 +85,6 @@ Geef je antwoord ALLEEN als JSON (geen extra tekst):
     res.status(200).json(result);
   } catch (err) {
     console.error('verify-hit error:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'AI-check mislukt' });
   }
 };

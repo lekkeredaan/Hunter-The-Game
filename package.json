@@ -2,7 +2,6 @@
   "name": "hunter-the-game",
   "private": true,
   "dependencies": {
-    "firebase-admin": "^12.7.0",
-    "@vercel/blob": "^0.27.0"
+    "firebase-admin": "^12.7.0"
   }
 }
