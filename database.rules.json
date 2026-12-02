@@ -1,0 +1,74 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "lobbies": {
+      "$code": {
+        ".read": "auth != null && root.child('lobbies/' + $code + '/members/' + auth.uid).exists()",
+        "started": {
+          ".write": "auth != null && root.child('lobbies/' + $code + '/hostUid').val() === auth.uid",
+          ".validate": "newData.isBoolean()"
+        },
+        "startedAt": {
+          ".write": "auth != null && root.child('lobbies/' + $code + '/hostUid').val() === auth.uid",
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000 && newData.val() >= now - 600000"
+        },
+        "ended": {
+          ".write": "auth != null && root.child('lobbies/' + $code + '/hostUid').val() === auth.uid",
+          ".validate": "newData.isBoolean()"
+        },
+        "players": {
+          "$num": {
+            ".write": "auth != null && !newData.exists() && data.child('uid').val() === auth.uid && root.child('lobbies/' + $code + '/started').val() !== true",
+            "lives": {
+              ".write": "auth != null && root.child('lobbies/' + $code + '/hostUid').val() === auth.uid",
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10"
+            },
+            "alive": {
+              ".write": "auth != null && root.child('lobbies/' + $code + '/hostUid').val() === auth.uid",
+              ".validate": "newData.isBoolean()"
+            },
+            "signalement": {
+              ".write": "auth != null && data.parent().child('uid').val() === auth.uid",
+              ".validate": "newData.hasChildren(['lengte', 'bovenKleur', 'bovenType', 'onderKleur', 'huid'])",
+              "$k": { ".validate": "newData.isString() && newData.val().length <= 30" }
+            },
+            "hasShield": {
+              ".write": "auth != null && data.parent().child('uid').val() === auth.uid",
+              ".validate": "newData.isBoolean()"
+            },
+            "shieldGraceUntil": {
+              ".write": "auth != null && !newData.exists() && (data.parent().child('uid').val() === auth.uid || root.child('lobbies/' + $code + '/hostUid').val() === auth.uid)"
+            },
+            "hitGraceUntil": {
+              ".write": "auth != null && !newData.exists() && (data.parent().child('uid').val() === auth.uid || root.child('lobbies/' + $code + '/hostUid').val() === auth.uid)"
+            }
+          }
+        },
+        "positions": {
+          "$num": {
+            ".write": "auth != null && root.child('lobbies/' + $code + '/players/' + $num + '/uid').val() === auth.uid",
+            ".validate": "!newData.exists() || (newData.hasChildren(['lat', 'lng', 'ts']) && newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('ts').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180)"
+          }
+        },
+        "gameState": {
+          "players": {
+            "$num": {
+              ".write": "auth != null && root.child('lobbies/' + $code + '/hostUid').val() === auth.uid"
+            }
+          }
+        },
+        "shieldHits": {
+          "$num": {
+            ".write": "auth != null && !newData.exists() && root.child('lobbies/' + $code + '/players/' + $num + '/uid').val() === auth.uid"
+          }
+        },
+        "lifeLossHits": {
+          "$num": {
+            ".write": "auth != null && !newData.exists() && root.child('lobbies/' + $code + '/players/' + $num + '/uid').val() === auth.uid"
+          }
+        }
+      }
+    }
+  }
+}
