@@ -1305,6 +1305,8 @@ function stopGame(){
   G.gameStarted=false;
   scanCooldowns.clear();
   playerPositions.clear();
+  clearInterval(window._posBeat);
+  if(window._posConn){window._posConn.ref.off('value',window._posConn.cb);window._posConn=null;}
 }
 
 function go(id) {
@@ -2044,6 +2046,16 @@ function setupPositionListener(){
   });
   // Ruim eigen positie op bij disconnect
   lobbyRef.child('positions/'+G.playerNumber).onDisconnect().remove();
+  // Valt de verbinding weg, dan haalt de database je plek weg (onDisconnect). Terug online: plek meteen opnieuw doorgeven,
+  // anders ben je onvindbaar en niet te raken tot je verplaatst. Plus elke 30 s een levensteken.
+  if(window._posConn)window._posConn.ref.off('value',window._posConn.cb);
+  const cb=snap=>{if(snap.val()===true&&G.gameStarted&&G.gpsLat!==null&&G.gpsLat!==undefined){
+    lobbyRef.child('positions/'+G.playerNumber).onDisconnect().remove();
+    syncPositionToFirebase(G.gpsLat,G.gpsLng,true);}};
+  window._posConn={ref:db.ref('.info/connected'),cb};
+  window._posConn.ref.on('value',cb);
+  clearInterval(window._posBeat);
+  window._posBeat=setInterval(()=>{if(G.gameStarted&&G.gpsLat!==null&&G.gpsLat!==undefined)syncPositionToFirebase(G.gpsLat,G.gpsLng,true);},30000);
 }
 
 function initMap(){
