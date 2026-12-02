@@ -16,6 +16,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -1182,18 +1183,38 @@ const DEMO_MODE = FIREBASE_CONFIG.apiKey === "JOUW_API_KEY";
 // ══════════════════════════════════════════════════════
 // TOEGANGSCODES (verkocht via overkoepelende website)
 // ══════════════════════════════════════════════════════
-const ACCESS_CODE_API = 'https://uitgespeeld.vercel.app/api/codes/verify';
-const ACCESS_CODE_GAME_SLUG = 'hunter-the-game';
 const LOBBY_LIFETIME_MS = 72*60*60*1000; // 72 uur
 // De mastercode staat niet meer hier: ravotters.nl herkent hem bij de normale codecontrole.
 
+let authReady = Promise.resolve();
 function initFirebase() {
   if (DEMO_MODE) return;
   try {
     firebaseApp = firebase.initializeApp(FIREBASE_CONFIG);
     db = firebase.database();
+    // Elke telefoon krijgt een anonieme login: de database en de server weten daarmee wie wie is
+    authReady = firebase.auth().signInAnonymously().then(() => {}, (e) => { console.error('inloggen mislukt', e); updateFBStatus(false); });
     updateFBStatus(true);
   } catch(e) { updateFBStatus(false); }
+}
+async function idToken() {
+  await authReady;
+  const u = firebase.auth().currentUser;
+  if (!u) throw new Error('Niet ingelogd. Herlaad de pagina.');
+  return u.getIdToken();
+}
+// Roept een serverfunctie aan (lobby maken, meedoen, raken). Fouten komen als Error met een nette Nederlandse tekst.
+async function api(name, body) {
+  let r, d;
+  try {
+    r = await fetch('/api/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + await idToken() }, body: JSON.stringify(body) });
+    d = await r.json().catch(() => ({}));
+  } catch (e) {
+    if (e.message && /Niet ingelogd/.test(e.message)) throw e;
+    const er = new Error('Geen verbinding. Probeer het zo nog eens.'); er.code = 'offline'; throw er;
+  }
+  if (!r.ok || d.ok === false) { const er = new Error(d.message || 'Er ging iets mis.'); er.code = d.error || 'error'; throw er; }
+  return d;
 }
 
 function updateFBStatus(connected) {
@@ -1590,51 +1611,42 @@ async function checkRaak() {
   }
 }
 
-async function startAIOverride() {
-  const target = allPlayers().find(p => p.number === raakTargetNumber);
-  if (!target || !raakShotBase64) return;
-  if (!target.signalement) {
-    toast(target.name + ' heeft geen signalement ingevuld — override niet mogelijk', 'red');
+async function startAIOverride(){
+  const target=allPlayers().find(p=>p.number===raakTargetNumber);
+  if(!target||!raakShotBase64)return;
+  if(!target.signalement){
+    toast(target.name+' heeft geen signalement ingevuld — override niet mogelijk','red');
     return;
   }
-
-  document.getElementById('raak-override-btn').style.display = 'none';
-  document.getElementById('raak-checking').style.display = 'block';
-  document.getElementById('raak-checking').textContent = 'AI-check bezig…';
-
-  try {
-    const resp = await fetch('/api/verify-hit', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ shotBase64: raakShotBase64, signalement: target.signalement }),
-    });
-    if (!resp.ok) throw new Error('AI-check mislukt: ' + resp.status);
-    raakAIResult = await resp.json();
-  } catch(e) {
-    toast('AI-check fout: ' + e.message, 'red');
-    document.getElementById('raak-checking').style.display = 'none';
-    document.getElementById('raak-override-btn').style.display = 'block';
-    return;
-  }
-  document.getElementById('raak-checking').style.display = 'none';
-
-  const resultEl = document.getElementById('raak-result');
-  if (raakAIResult.match) {
-    resultEl.style.cssText = 'display:block;padding:.75rem 1rem;border-radius:10px;width:100%;max-width:280px;font-size:.9rem;font-weight:600;background:var(--emerald-muted);color:var(--emerald)';
-    resultEl.textContent = '✓ AI match (' + Math.round((raakAIResult.confidence||0)*100) + '%) — ' + (raakAIResult.reason||'');
-    document.getElementById('raak-submit-btn').style.display = 'block';
-  } else {
-    resultEl.style.cssText = 'display:block;padding:.75rem 1rem;border-radius:10px;width:100%;max-width:280px;font-size:.9rem;font-weight:600;background:var(--rose-muted);color:var(--rose)';
-    resultEl.textContent = '✗ Geen match (' + Math.round((raakAIResult.confidence||0)*100) + '%) — ' + (raakAIResult.reason||'Verkeerde persoon');
-    document.getElementById('raak-override-btn').style.display = 'block'; // opnieuw proberen
+  document.getElementById('raak-override-btn').style.display='none';
+  const chk=document.getElementById('raak-checking');
+  chk.style.display='block';chk.textContent='AI-check bezig…';
+  // De server doet de AI-check en registreert bij een match meteen de raak
+  const r=await doEliminateByNumber(raakTargetNumber,raakShotBase64);
+  chk.style.display='none';
+  const resultEl=document.getElementById('raak-result');
+  const pct=Math.round(((r&&r.confidence)||0)*100);
+  if(r&&r.result&&r.result!=='no_match'){
+    resultEl.style.cssText='display:block;padding:.75rem 1rem;border-radius:10px;width:100%;max-width:280px;font-size:.9rem;font-weight:600;background:var(--emerald-muted);color:var(--emerald)';
+    resultEl.textContent='✓ AI match ('+pct+'%) — '+(r.reason||'');
+    setTimeout(sluitRaakOverlay,2500);
+  }else{
+    if(r){
+      resultEl.style.cssText='display:block;padding:.75rem 1rem;border-radius:10px;width:100%;max-width:280px;font-size:.9rem;font-weight:600;background:var(--rose-muted);color:var(--rose)';
+      resultEl.textContent='✗ Geen match ('+pct+'%) — '+(r.reason||'Verkeerde persoon');
+    }
+    document.getElementById('raak-override-btn').style.display='block'; // opnieuw proberen
   }
 }
 
-function submitRaak() {
-  if (!raakTargetNumber) return;
-  // Hergebruik de bestaande eliminatielogica
-  doEliminateByNumber(raakTargetNumber);
-  sluitRaakOverlay();
+async function submitRaak(){
+  if(!raakTargetNumber)return;
+  const btn=document.getElementById('raak-submit-btn');
+  if(btn.disabled)return;
+  btn.disabled=true;
+  const r=await doEliminateByNumber(raakTargetNumber);
+  btn.disabled=false;
+  if(r)sluitRaakOverlay();   // bij een fout blijft het venster open om het opnieuw te proberen
 }
 
 function renderPUToggles() {
@@ -1782,27 +1794,7 @@ function syncSliderVisual(id){
 // ══════════════════════════════════════════════════════
 // TOEGANGSCODE VERZILVEREN
 // ══════════════════════════════════════════════════════
-async function validateAccessCode(code){
-  try{
-    const controller=new AbortController();
-    const timeoutId=setTimeout(()=>controller.abort(),8000);
-    const res=await fetch(ACCESS_CODE_API,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({code,gameSlug:ACCESS_CODE_GAME_SLUG}),
-      signal:controller.signal
-    });
-    clearTimeout(timeoutId);
-    const data=await res.json();
-    if(data.valid){
-      const expiresAt=data.expiresAt?new Date(data.expiresAt).getTime():(Date.now()+LOBBY_LIFETIME_MS);
-      return {ok:true,expiresAt};
-    }
-    return {ok:false,msg:data.reason==='expired'?'Deze code is verlopen (72 uur voorbij).':data.reason==='too_many_attempts'?'Te veel foute pogingen. Wacht tien minuten en probeer het opnieuw.':'Ongeldige code — controleer de spelling.'};
-  }catch(e){
-    return {ok:false,msg:e.name==='AbortError'?'Verifiëren duurde te lang — controleer je internetverbinding en probeer opnieuw.':'Kon code niet verifiëren — controleer je internetverbinding'};
-  }
-}
+// (De toegangscode wordt nu op de server gecontroleerd: api/create-lobby.js)
 
 async function createLobby(){
   const codeInput=document.getElementById('access-code-input');
@@ -1837,91 +1829,48 @@ async function createLobby(){
   const customCode=customCodeInput?customCodeInput.value.trim().toUpperCase():'';
   if(customCode&&!/^[A-Z0-9]{5}$/.test(customCode)){toast('Lobbycode moet precies 5 letters/cijfers zijn','red');return;}
 
-  if(btn){btn.textContent='Code controleren...';btn.disabled=true;}
-  const codeResult=await validateAccessCode(code);
-  if(!codeResult.ok){
-    if(codeErrEl){codeErrEl.textContent=codeResult.msg;codeErrEl.style.display='block';}else toast(codeResult.msg,'red');
-    if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}
-    return;
-  }
-  G.accessCode=code; G.codeExpiresAt=codeResult.expiresAt;
+  if(DEMO_MODE||!db){toast('Geen verbinding met de database','red');return;}
+  const tok=G._ct=(G._ct||0)+1;   // een nieuwe poging (bijv. "Overslaan") maakt de vorige ongeldig
+  const reset=()=>{if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}if(skipBtn)skipBtn.style.display='none';};
+  if(btn){btn.textContent='GPS ophalen...';btn.disabled=true;}
+  // Toon "overslaan" na 3 seconden voor als de GPS blijft hangen
+  const skipTimer=setTimeout(()=>{if(skipBtn)skipBtn.style.display='block';},3000);
 
-  function startWithCode(code){
-    G.lobby=code;
-    if(btn){btn.textContent='GPS ophalen...';btn.disabled=true;}
-    // Show "skip" button after 3 seconds in case GPS hangs
-    const skipTimer=setTimeout(()=>{
-      if(skipBtn)skipBtn.style.display='block';
-    },3000);
-
-    function finishLobby(lat,lng){
-      clearTimeout(skipTimer);
-      if(skipBtn)skipBtn.style.display='none';
-      CENTER={lat,lng}; G.gpsLat=lat; G.gpsLng=lng;
-      if(CFG.mode==='teams'){
-        G.teams=CFG.teamNames.slice(0,CFG.numTeams).map((nm,i)=>({name:nm,color:i%4,players:[]}));
-        G.teams[0].players.push({name:n,number:G.playerNumber,kills:0,alive:true,lives:CFG.lives,isHost:true});
-        G.myTeam=0;
-      }else{
-        G.teams=[{name:'FFA',color:0,players:[{name:n,number:G.playerNumber,kills:0,alive:true,lives:CFG.lives,isHost:true}]}];
-      }
-      document.getElementById('lc-display').textContent=G.lobby;
-      document.getElementById('g-area').textContent=G.area;
-      if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}
-      if(!DEMO_MODE&&db)syncLobbyToFirebase();
-      renderLobbyView();renderLobbySettings();go('s-lobby');saveSession();
+  async function finishLobby(lat,lng){
+    clearTimeout(skipTimer);
+    if(tok!==G._ct)return;
+    if(skipBtn)skipBtn.style.display='none';
+    if(btn)btn.textContent='Lobby maken...';
+    let r;
+    try{
+      r=await api('create-lobby',{accessCode:code,name:n,area:G.area,lobbyCode:customCode,cfg:CFG,center:{lat,lng},stresstest:window.__stresstest===true});
+    }catch(e){
+      if(codeErrEl&&['invalid_code','expired','too_many_attempts','no_code','not_found'].includes(e.code)){codeErrEl.textContent=e.message;codeErrEl.style.display='block';}
+      else toast(e.message,'red');
+      reset();return;
     }
-    if(navigator.geolocation){
-      navigator.geolocation.getCurrentPosition(
-        pos=>finishLobby(pos.coords.latitude,pos.coords.longitude),
-        ()=>{toast('GPS niet beschikbaar — standaard locatie gebruikt','red');finishLobby(51.4816,5.6542);},
-        {timeout:5000,maximumAge:30000}
-      );
-    }else{finishLobby(51.4816,5.6542);}
+    G.lobby=r.code; G.playerNumber=r.playerNumber; G.codeExpiresAt=r.expiresAt; G.accessCode=null;
+    CENTER={lat,lng}; G.gpsLat=lat; G.gpsLng=lng;
+    if(CFG.mode==='teams'){
+      G.teams=CFG.teamNames.slice(0,CFG.numTeams).map((nm,i)=>({name:nm,color:i%4,players:[]}));
+      G.teams[0].players.push({name:n,number:G.playerNumber,kills:0,alive:true,lives:CFG.lives,isHost:true});
+      G.myTeam=0;
+    }else{
+      G.teams=[{name:'FFA',color:0,players:[{name:n,number:G.playerNumber,kills:0,alive:true,lives:CFG.lives,isHost:true}]}];
+    }
+    document.getElementById('lc-display').textContent=G.lobby;
+    document.getElementById('g-area').textContent=G.area;
+    reset();
+    syncLobbyToFirebase();
+    renderLobbyView();renderLobbySettings();go('s-lobby');saveSession();
   }
-
-  if(customCode&&!DEMO_MODE&&db){
-    if(btn){btn.textContent='Code controleren...';btn.disabled=true;}
-    const lobbyCheckTimeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000));
-    Promise.race([db.ref('lobbies/'+customCode).once('value'),lobbyCheckTimeout]).then(snap=>{
-      const existing=snap.val();
-      const expired=existing&&existing.expiresAt&&Date.now()>existing.expiresAt;
-      if(existing&&!expired){
-        toast('Deze lobbycode is al in gebruik — kies een andere','red');
-        if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}
-        return;
-      }
-      startWithCode(customCode);
-    }).catch(()=>{
-      toast('Kon lobbycode niet controleren — controleer je internet en probeer opnieuw','red');
-      if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}
-    });
-    return;
-  }
-  // Automatische code: 3 letters uit de naam + 2 cijfers. Alleen A-Z/0-9 (anders kun je hem niet intikken),
-  // en eerst kijken of hij vrij is: anders overschrijf je de lobby van een ander met dezelfde code.
-  const prefix=(n.toUpperCase().replace(/[^A-Z0-9]/g,'')+'XXX').slice(0,3);
-  const autoCode=()=>prefix+(Math.floor(Math.random()*90)+10);
-  if(DEMO_MODE||!db){startWithCode(autoCode());return;}
-  if(btn){btn.textContent='Code kiezen...';btn.disabled=true;}
-  function pickFree(tries){
-    const c=autoCode();
-    const t=new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000));
-    Promise.race([db.ref('lobbies/'+c).once('value'),t]).then(snap=>{
-      const e=snap.val();
-      if(e&&!(e.expiresAt&&Date.now()>e.expiresAt)){
-        if(tries<15)return pickFree(tries+1);
-        toast('Geen vrije lobbycode gevonden — vul zelf een code in','red');
-        if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}
-        return;
-      }
-      startWithCode(c);
-    }).catch(()=>{
-      toast('Kon lobbycode niet controleren — controleer je internet en probeer opnieuw','red');
-      if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}
-    });
-  }
-  pickFree(0);
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(
+      pos=>finishLobby(pos.coords.latitude,pos.coords.longitude),
+      ()=>{toast('GPS niet beschikbaar — standaard locatie gebruikt','red');finishLobby(51.4816,5.6542);},
+      {timeout:5000,maximumAge:30000}
+    );
+  }else{finishLobby(51.4816,5.6542);}
 }
 
 // Called when user taps "Overslaan" during GPS hang
@@ -1931,7 +1880,6 @@ function skipGPS(){
   // Re-read all settings and call finishLobby directly
   const btn=document.getElementById('create-btn');
   const skipBtn=document.getElementById('skip-gps-btn');
-  if(btn){btn.textContent='GPS ophalen & aanmaken';btn.disabled=false;}
   if(skipBtn)skipBtn.style.display='none';
   // finishLobby is scoped inside createLobby, so we call createLobby
   // but patch geolocation to immediately fail
@@ -1989,7 +1937,10 @@ function joinLobby(){
   G.teams=[{name:'FFA',color:0,players:[]}];
   document.getElementById('lc-display').textContent=c;
   if(!DEMO_MODE&&db){
-    joinLobbyFirebase(c,n);
+    joinLobbyFirebase(c,n).then(()=>{
+      go('s-lobby');renderLobbyView();renderLobbySettings();saveSession();
+      toast('Gejoined!','green');
+    }).catch(e=>{toast(e.message,'red');go('s-home');});
   }else{
     renderLobbyView();renderLobbySettings();
     go('s-lobby'); renderLobbyView(); toast('Gejoined!','green');
@@ -2241,61 +2192,41 @@ function doEliminate(){
   if(raakTargetNumber) doEliminateByNumber(raakTargetNumber);
 }
 
-function doEliminateByNumber(num){
+async function doEliminateByNumber(num,shot){
   if(G.graceActive){
     const rem=G.graceRemaining;
     toast('Grace period! Nog '+Math.floor(rem/60)+':'+String(rem%60).padStart(2,'0'),'red');
-    return;
+    return false;
   }
-  if(!num||num===G.playerNumber){toast('Ongeldig doelwit','red');return;}
+  if(!num||num===G.playerNumber){toast('Ongeldig doelwit','red');return false;}
   const target=allPlayers().find(p=>p.number===num);
-  if(!target){toast('Speler niet gevonden','red');return;}
-  if(!target.alive){toast(target.name+' is al geëlimineerd','red');return;}
-  if(CFG.mode==='teams'&&target.teamIdx===G.myTeam){toast('Dat is een teamgenoot!','red');return;}
-  if(target.shieldGraceUntil&&Date.now()<target.shieldGraceUntil){
-    const rem=Math.ceil((target.shieldGraceUntil-Date.now())/1000);
-    toast(target.name+' is beschermd nog '+rem+'s','red');return;
-  }
-  if(target.hitGraceUntil&&Date.now()<target.hitGraceUntil){
-    const rem=Math.ceil((target.hitGraceUntil-Date.now())/1000);
-    toast(target.name+' is nog onaantastbaar — nog '+rem+'s','red');return;
-  }
-  const lastScan=scanCooldowns.get(num);
-  if(lastScan&&Date.now()-lastScan<SCAN_COOLDOWN_MS){
-    const remS=Math.ceil((SCAN_COOLDOWN_MS-(Date.now()-lastScan))/1000);
-    const remStr=Math.floor(remS/60)+':'+String(remS%60).padStart(2,'0');
-    toast('Wacht nog '+remStr+' voor je '+target.name+' opnieuw kunt raken','red');return;
-  }
-  const hasShield=target.hasShield;
+  if(!target){toast('Speler niet gevonden','red');return false;}
+  if(!target.alive){toast(target.name+' is al geëlimineerd','red');return false;}
+  if(CFG.mode==='teams'&&target.teamIdx===G.myTeam){toast('Dat is een teamgenoot!','red');return false;}
+  if(DEMO_MODE||!db){toast('Geen verbinding met de database','red');return false;}
+  // De server controleert alles (afstand, wachttijden, schild) en past de levens aan
   const hasPiercing=G.powerups.includes('piercing');
-  if(hasShield&&!hasPiercing){
+  let r;
+  try{r=await api('hit',{lobby:G.lobby,target:num,piercing:hasPiercing,shot:shot||undefined});}
+  catch(e){toast(e.message,'red');return false;}
+  if(r.result==='no_match')return r;
+  if(r.result==='shield'){
     toast(target.name+' heeft een schild — geblokkeerd!','red');
     addLog('Raak geblokkeerd: schild op '+target.name);
-    G.teams.forEach(t=>{const p=t.players.find(p=>p.number===num);if(p)delete p.hasShield;});
-    if(!DEMO_MODE&&db&&lobbyRef){
-      const graceUntil=Date.now()+30000;
-      lobbyRef.child('players/'+num+'/hasShield').remove();
-      lobbyRef.child('players/'+num+'/shieldGraceUntil').set(graceUntil);
-      lobbyRef.child('shieldHits/'+num).set({by:G.name,ts:Date.now()});
-    }
-    return;
+    return r;
   }
-  if(hasShield&&hasPiercing){G.powerups[G.powerups.indexOf('piercing')]=null;toast('Piercing shot — schild doorboord!');addLog('Piercing shot op '+target.name);}
-  G.kills++;
-  const hitGraceUntil=Date.now()+60000;
-  G.teams.forEach(t=>{const p=t.players.find(p=>p.number===num);if(p){p.lives=Math.max(0,p.lives-1);if(p.lives<=0){p.alive=false;}else{p.hitGraceUntil=hitGraceUntil;}delete p.hasShield;}});
+  if(target.hasShield&&hasPiercing){G.powerups[G.powerups.indexOf('piercing')]=null;toast('Piercing shot — schild doorboord!');addLog('Piercing shot op '+target.name);}
+  G.kills=r.kills||G.kills+1;
+  G.teams.forEach(t=>{const p=t.players.find(p=>p.number===num);if(p){p.lives=r.lives;p.alive=r.alive;delete p.hasShield;}});
   const myPlayer=allPlayers().find(p=>p.number===G.playerNumber);
   if(myPlayer)myPlayer.kills=G.kills;
   document.getElementById('g-kills').textContent=G.kills;
   scanCooldowns.set(num,Date.now());
   updAlive();playSound('kill');renderRaakPlayerList();
-  const updatedTarget=allPlayers().find(p=>p.number===num);
-  const tLives=updatedTarget?.lives??0;
-  const tAlive=updatedTarget?.alive??false;
-  toast(target.name+' geraakt'+(tLives>0?' — nog '+tLives+' lev'+(tLives===1?'en':'ens'):' — geëlimineerd')+'!','red');
-  addLog(target.name+' geraakt door '+G.name+(tAlive?' ('+tLives+' levens over)':' — geëlimineerd'));
+  toast(target.name+' geraakt'+(r.lives>0?' — nog '+r.lives+' lev'+(r.lives===1?'en':'ens'):' — geëlimineerd')+'!','red');
+  addLog(target.name+' geraakt door '+G.name+(r.alive?' ('+r.lives+' levens over)':' — geëlimineerd'));
   renderPU();
-  if(!DEMO_MODE&&db)syncKillToFirebase(target.name,num,CFG.lives);
+  return r;
 }
 
 // ══════════════════════════════════════════════════════
@@ -2438,15 +2369,13 @@ function adminLogin(){
   // Zelfde apparaat als host
   if(G.isHost&&G.name.toLowerCase()===n.toLowerCase()&&G.lobby===c){go('s-admin');return;}
 
-  // Verifieer via Firebase
+  // Alleen de telefoon waarmee de lobby is gemaakt (zelfde anonieme login) is host. De naam alleen is niet genoeg.
   if(!DEMO_MODE&&db){
-    db.ref('lobbies/'+c).once('value',snap=>{
+    authReady.then(()=>db.ref('lobbies/'+c).once('value')).then(snap=>{
       const data=snap.val();
-      if(!data){errEl.style.display='block';return;}
-      const players=data.players?Object.values(data.players):[];
-      const host=players.find(p=>p.isHost&&p.name.toLowerCase()===n.toLowerCase());
-      if(!host){errEl.style.display='block';return;}
-      // Laad lobby in admin-state
+      const uid=(firebase.auth().currentUser||{}).uid;
+      if(!data||!uid||data.hostUid!==uid){errEl.style.display='block';return;}
+      const players=data.players?Object.values(data.players).filter(p=>p&&typeof p==='object'):[];
       G.lobby=c; G.name=n; G.isHost=true;
       lobbyRef=db.ref('lobbies/'+c);
       Object.assign(CFG,data.cfg||{});
@@ -2457,16 +2386,15 @@ function adminLogin(){
         G.teams=[{name:'FFA',color:0,players:[...players]}];
       }
       G.maxLives=CFG.lives||1;
-      // Luister naar live updates
       lobbyRef.child('players').on('value',snap2=>{
         const ps=snap2.val();if(!ps)return;
-        const arr=Object.values(ps);
+        const arr=Object.values(ps).filter(p=>p&&typeof p==='object');
         if(CFG.mode==='teams'){G.teams=(CFG.teamNames||[]).slice(0,CFG.numTeams).map((nm,i)=>({name:nm,color:i%4,players:[]}));arr.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});}
         else{G.teams=[{name:'FFA',color:0,players:arr}];}
         renderAdmin();
       });
       go('s-admin');
-    });
+    }).catch(()=>{errEl.style.display='block';});
   }else{
     errEl.style.display='block';
     toast('Firebase niet beschikbaar in demo modus','red');
@@ -2488,91 +2416,73 @@ function addLog(msg){const t=new Date();G.adminLog.push(`[${t.getHours()}:${Stri
 function syncLobbyToFirebase(){
   if(!db)return;
   lobbyRef=db.ref('lobbies/'+G.lobby);
-  const expiresAt=G.codeExpiresAt||(Date.now()+LOBBY_LIFETIME_MS);
-  lobbyRef.set({cfg:CFG,center:CENTER,radius:MAX_RADIUS,teams:G.teams,started:false,ts:Date.now(),expiresAt});
   lobbyRef.child('players').on('value',snap=>{
     const players=snap.val(); if(!players)return;
-    const arr=Object.values(players);
+    const arr=Object.values(players).filter(p=>p&&typeof p==='object');
     if(CFG.mode==='teams'){G.teams.forEach(t=>t.players=[]);arr.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});}
     else{G.teams[0].players=arr;}
     renderLobbyView();if(G.gameStarted){updAlive();if(document.getElementById('tab-enter-content')?.style.display==='block')renderRaakPlayerList();}
   });
-  lobbyRef.child('players/'+G.playerNumber).set({name:G.name,number:G.playerNumber,kills:0,alive:true,lives:CFG.lives,teamIdx:G.myTeam,isHost:true});
   setupShieldHitListener();
 }
 
-function joinLobbyFirebase(code,name){
-  if(!db)return;
-  lobbyRef=db.ref('lobbies/'+code);
-  lobbyRef.once('value',snap=>{
-    const data=snap.val();
-    if(!data){toast('Lobby niet gevonden — controleer de code','red');go('s-home');return;}
-    if(data.expiresAt&&Date.now()>data.expiresAt){
-      toast('Deze lobby is verlopen (72 uur voorbij)','red');
-      lobbyRef.remove();
-      go('s-home');return;
-    }
-    Object.assign(CFG,data.cfg);
-    CENTER=data.center||CENTER;
-    MAX_RADIUS=data.radius||MAX_RADIUS;
-    G.lives=CFG.lives;G.maxLives=CFG.lives;
-    G.graceRemaining=CFG.gracePeriodMin*60;G.graceActive=true;
-
-    // Bepaal team en bouw G.teams direct op vanuit snapshot
-    const existingPlayers=data.players?Object.values(data.players):[];
-    if(CFG.mode==='teams'){
-      const teamCounts=Array(CFG.numTeams).fill(0);
-      existingPlayers.forEach(p=>{if(p.teamIdx<CFG.numTeams)teamCounts[p.teamIdx]++;});
-      G.myTeam=teamCounts.indexOf(Math.min(...teamCounts));
-      G.teams=CFG.teamNames.slice(0,CFG.numTeams).map((nm,i)=>({name:nm,color:i%4,players:[]}));
-      existingPlayers.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});
-    }else{
-      G.myTeam=0;
-      G.teams=[{name:'FFA',color:0,players:[...existingPlayers]}];
-    }
-
-    // Claim een uniek spelernummer via een Firebase-transactie: voorkomt dat twee
-    // spelers die toevallig hetzelfde random nummer kregen elkaars data overschrijven.
-    function claimNumber(attempt){
-      if(attempt>10){toast('Kon geen vrij spelernummer vinden — probeer opnieuw te joinen','red');go('s-home');return;}
-      const selfData={name,number:G.playerNumber,kills:0,alive:true,lives:CFG.lives,teamIdx:G.myTeam,isHost:false};
-      lobbyRef.child('players/'+G.playerNumber).transaction(current=>{
-        if(current===null||current===undefined)return selfData;
-        if(current.name===name)return current; // herverbinding met hetzelfde nummer
-        return; // bezet door iemand anders -> abort, nieuw nummer proberen
-      },(error,committed)=>{
-        if(error)return;
-        if(!committed){
-          G.playerNumber=String(10000+Math.floor(Math.random()*89999));
-          claimNumber(attempt+1);
-          return;
-        }
-        if(CFG.mode==='teams'){if(G.teams[G.myTeam])G.teams[G.myTeam].players.push(selfData);}
-        else{G.teams[0].players.push(selfData);}
-        go('s-lobby');renderLobbyView();renderLobbySettings();saveSession();
-        toast('Gejoined!','green');
-
-        lobbyRef.child('players/'+G.playerNumber).onDisconnect().remove();
-        lobbyRef.child('players').on('value',snap2=>{
-          const players=snap2.val(); if(!players)return;
-          const arr=Object.values(players);
-          if(CFG.mode==='teams'){G.teams=CFG.teamNames.slice(0,CFG.numTeams).map((nm,i)=>({name:nm,color:i%4,players:[]}));arr.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});}
-          else{G.teams=[{name:'FFA',color:0,players:arr}];}
-          renderLobbyView();renderLobbySettings();if(G.gameStarted){updAlive();if(document.getElementById('tab-enter-content')?.style.display==='block')renderRaakPlayerList();}
-        });
-        lobbyRef.child('started').on('value',snap2=>{if(snap2.val()===true&&!G.gameStarted){G.gameStarted=true;startGame();}});
-        lobbyRef.child('gameState').on('value',snap2=>{
-          const state=snap2.val(); if(!state)return;
-          if(state.players){Object.entries(state.players).forEach(([num,d])=>{allPlayers().forEach(p=>{if(p.number===num){p.lives=d.lives;p.alive=d.alive;}});});updAlive();}
-        });
-        setupShieldHitListener();
-      });
-    }
-    claimNumber(0);
-  },err=>{
-    toast('Kon lobby niet ophalen ('+err.code+') — controleer je verbinding','red');
-    go('s-home');
+// Luisteraars voor een speler die meedoet of terugkomt
+function attachGameListeners(){
+  lobbyRef.child('players').on('value',snap2=>{
+    const players=snap2.val(); if(!players)return;
+    const arr=Object.values(players).filter(p=>p&&typeof p==='object');
+    if(CFG.mode==='teams'){G.teams=CFG.teamNames.slice(0,CFG.numTeams).map((nm,i)=>({name:nm,color:i%4,players:[]}));arr.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});}
+    else{G.teams=[{name:'FFA',color:0,players:arr}];}
+    if(!G.gameStarted){renderLobbyView();renderLobbySettings();}
+    else{updAlive();if(document.getElementById('tab-enter-content')?.style.display==='block')renderRaakPlayerList();}
   });
+  lobbyRef.child('started').on('value',snap2=>{
+    if(snap2.val()!==true||G.gameStarted)return;
+    // De starttijd komt van de host, zodat de klok bij iedereen gelijk loopt
+    lobbyRef.child('startedAt').once('value',s3=>{
+      if(s3.val())G.gameStartTimestamp=s3.val();
+      if(!G.gameStarted){G.gameStarted=true;startGame();}
+    });
+  });
+  lobbyRef.child('gameState').on('value',snap2=>{
+    const state=snap2.val(); if(!state)return;
+    if(state.players){Object.entries(state.players).forEach(([num,d])=>{allPlayers().forEach(p=>{if(p.number===num){p.lives=d.lives;p.alive=d.alive;}});});updAlive();}
+  });
+  setupShieldHitListener();
+}
+
+// Meedoen (of terugkomen met restore=true): de server geeft het spelernummer, daarna lezen we de lobby
+async function joinLobbyFirebase(code,name,restore){
+  if(!db)throw new Error('Geen verbinding met de database');
+  const r=await api('join-lobby',{code,name,restore:restore===true});
+  lobbyRef=db.ref('lobbies/'+code);
+  let data;
+  try{data=(await lobbyRef.once('value')).val();}
+  catch(e){throw new Error('Kon lobby niet ophalen — controleer je verbinding');}
+  if(!data)throw new Error('Lobby niet gevonden — controleer de code');
+  G.lobby=code;G.name=name;G.playerNumber=r.playerNumber;G.myTeam=r.teamIdx||0;
+  G.isHost=data.hostUid===(firebase.auth().currentUser||{}).uid;
+  Object.assign(CFG,data.cfg||{});
+  CENTER=data.center||CENTER;
+  MAX_RADIUS=data.radius||MAX_RADIUS;
+  G.area=data.area||G.area||'';
+  G.lives=CFG.lives;G.maxLives=CFG.lives;
+  G.graceRemaining=CFG.gracePeriodMin*60;G.graceActive=true;
+  const arr=data.players?Object.values(data.players).filter(p=>p&&typeof p==='object'):[];
+  if(CFG.mode==='teams'){
+    G.teams=CFG.teamNames.slice(0,CFG.numTeams).map((nm,i)=>({name:nm,color:i%4,players:[]}));
+    arr.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});
+  }else{
+    G.teams=[{name:'FFA',color:0,players:arr}];
+  }
+  const me=arr.find(p=>p.number===G.playerNumber);
+  if(me){G.lives=me.lives;G.alive=me.alive!==false;G.kills=me.kills||0;}
+  try{document.getElementById('lc-display').textContent=G.lobby;}catch(e){}
+  try{document.getElementById('g-area').textContent=G.area;}catch(e){}
+  // Voor de start haalt de database je uit de lijst als je telefoon wegvalt; na de start blijf je staan
+  if(data.started!==true)lobbyRef.child('players/'+G.playerNumber).onDisconnect().remove();
+  attachGameListeners();
+  return {data,me};
 }
 
 function showHitGraceOverlay(byName,durationS,title,subtitleLine1){
@@ -2654,35 +2564,11 @@ function setupShieldHitListener(){
   });
 }
 
-function syncKillToFirebase(targetName,targetNum,maxLives){
-  if(!db||!lobbyRef)return;
-  // Atomische aftrek via transaction: voorkomt dat gelijktijdige hits door
-  // meerdere spelers elkaars treffer overschrijven (race condition bij drukte).
-  lobbyRef.child('players/'+targetNum+'/lives').transaction(current=>{
-    const cur=(current==null)?maxLives:current;
-    return Math.max(0,cur-1);
-  },(error,committed,snapshot)=>{
-    if(error||!committed||!snapshot)return;
-    const newLives=snapshot.val();
-    const newAlive=newLives>0;
-    lobbyRef.child('players/'+targetNum+'/alive').set(newAlive);
-    lobbyRef.child('gameState/players/'+targetNum).set({alive:newAlive,lives:newLives});
-    if(!newAlive){
-      lobbyRef.child('kills').push({by:G.name,target:targetName,number:targetNum,ts:Date.now()});
-    }else{
-      // Immuniteit van 1 minuut zodat de geraakte speler kan verstoppen
-      const hitGraceUntil=Date.now()+60000;
-      lobbyRef.child('players/'+targetNum+'/hitGraceUntil').set(hitGraceUntil);
-      lobbyRef.child('lifeLossHits/'+targetNum).set({by:G.name,ts:Date.now()});
-    }
-  });
-  // Kill-teller voor de scanner
-  lobbyRef.child('players/'+G.playerNumber+'/kills').transaction(k=>(k||0)+1);
-}
+// (Raken gaat nu via de server: api/hit.js)
 
 function syncGameStartToFirebase(){
   if(!db||!lobbyRef)return;
-  lobbyRef.child('started').set(true);
+  lobbyRef.update({startedAt:G.gameStartTimestamp||Date.now(),started:true});
 }
 
 // ══════════════════════════════════════════════════════
@@ -2708,86 +2594,39 @@ function clearSession(){
   try{localStorage.removeItem(SESSION_KEY);}catch(e){}
 }
 
-function tryRestoreSession(){
+async function tryRestoreSession(){
   if(DEMO_MODE||!db)return;
   let s;
   try{const r=localStorage.getItem(SESSION_KEY);if(!r)return;s=JSON.parse(r);}
   catch(e){clearSession();return;}
   // Verwijder sessies ouder dan 8 uur
   if(!s.lobby||!s.name||Date.now()-s.ts>8*60*60*1000){clearSession();return;}
-
-  lobbyRef=db.ref('lobbies/'+s.lobby);
-  lobbyRef.once('value',snap=>{
-    const data=snap.val();
-    if(!data){clearSession();toast('Vorige lobby is niet meer actief','red');return;}
-
-    // Herstel identiteit
-    G.name=s.name; G.lobby=s.lobby; G.playerNumber=s.playerNumber;
-    G.isHost=s.isHost; G.myTeam=s.myTeam||0; G.area=s.area||'';
-    Object.assign(CFG,data.cfg||{});
-    CENTER=data.center||CENTER;
-    MAX_RADIUS=CFG.radiusMeters;
-
-    // Bouw teams op uit Firebase
-    const arr=data.players?Object.values(data.players):[];
-    if(CFG.mode==='teams'){
-      G.teams=CFG.teamNames.slice(0,CFG.numTeams).map((nm,i)=>({name:nm,color:i%4,players:[]}));
-      arr.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});
-    }else{
-      G.teams=[{name:'FFA',color:0,players:arr}];
-    }
-
-    // Herstel eigen stats
-    const me=arr.find(p=>p.number===s.playerNumber);
-    if(me){G.lives=me.lives;G.alive=me.alive!==false;G.kills=me.kills||0;}
-    else{
-      const self={name:G.name,number:G.playerNumber,kills:0,alive:true,lives:CFG.lives,teamIdx:G.myTeam,isHost:G.isHost};
-      if(G.teams[G.myTeam])G.teams[G.myTeam].players.push(self);
-      lobbyRef.child('players/'+G.playerNumber).set(self);
-    }
-
-    try{document.getElementById('lc-display').textContent=G.lobby;}catch(e){}
-    try{document.getElementById('g-area').textContent=G.area;}catch(e){}
-
-    // Zet Firebase-listeners op
-    lobbyRef.child('players').on('value',snap2=>{
-      const d=snap2.val();if(!d)return;
-      const all=Object.values(d);
-      if(CFG.mode==='teams'){G.teams.forEach(t=>t.players=[]);all.forEach(p=>{const ti=p.teamIdx||0;if(G.teams[ti])G.teams[ti].players.push(p);});}
-      else{G.teams[0].players=all;}
-      if(!G.gameStarted)renderLobbyView();if(G.gameStarted){updAlive();if(document.getElementById('tab-enter-content')?.style.display==='block')renderRaakPlayerList();}
-    });
-    lobbyRef.child('started').on('value',snap2=>{
-      if(snap2.val()===true&&!G.gameStarted){G.gameStarted=true;startGame();}
-    });
-    lobbyRef.child('gameState').on('value',snap2=>{
-      const state=snap2.val();if(!state)return;
-      if(state.players){Object.entries(state.players).forEach(([num,pd])=>{allPlayers().forEach(p=>{if(p.number===num){p.lives=pd.lives;p.alive=pd.alive;}});});updAlive();}
-    });
-    setupShieldHitListener();
-
-    if(data.started===true){
-      // Midden in het spel — bereken verstreken tijd
-      const elapsed=s.gameStartTimestamp
-        ?Math.min(Math.floor((Date.now()-s.gameStartTimestamp)/1000),(s.gameTotalS||CFG.gameDurMin*60)-5)
-        :0;
-      G.gameStartTimestamp=s.gameStartTimestamp;
-      G.gameStarted=false;
-      startGame();
-      G.gameElapsedS=elapsed; // override na reset door startGame
-      // Grace-tijd niet opnieuw laten beginnen na herladen
-      G.graceRemaining=Math.max(0,CFG.gracePeriodMin*60-elapsed);
-      if(G.graceRemaining<=0){G.graceActive=false;const gb=document.getElementById('grace-banner');if(gb)gb.style.display='none';}
-      if(me){G.lives=me.lives;G.alive=me.alive!==false;renderHearts(document.getElementById('g-hearts'),G.lives,G.maxLives);}
-      setTimeout(()=>go(G.alive===false?'s-elim':'s-game'),100); // wie al uit is, ziet na herladen het scherm Geëlimineerd
-      toast('Welkom terug — spel loopt nog!','green');
-    }else{
-      renderLobbyView();renderLobbySettings();
-      go('s-lobby');
-      toast('Terug in de lobby!','green');
-    }
-    saveSession();
-  });
+  let res;
+  try{res=await joinLobbyFirebase(s.lobby,s.name,true);}
+  catch(e){clearSession();toast(e.code==='offline'?'Geen verbinding — probeer opnieuw':'Vorige lobby is niet meer actief','red');return;}
+  const {data,me}=res;
+  G.area=s.area||data.area||'';
+  try{document.getElementById('g-area').textContent=G.area;}catch(e){}
+  if(data.started===true){
+    // Midden in het spel — bereken verstreken tijd vanaf de starttijd van de host
+    const t0=data.startedAt||s.gameStartTimestamp;
+    const elapsed=t0?Math.min(Math.floor((Date.now()-t0)/1000),CFG.gameDurMin*60-5):0;
+    G.gameStartTimestamp=t0||null;
+    G.gameStarted=false;
+    startGame();
+    G.gameElapsedS=elapsed; // override na reset door startGame
+    // Grace-tijd niet opnieuw laten beginnen na herladen
+    G.graceRemaining=Math.max(0,CFG.gracePeriodMin*60-elapsed);
+    if(G.graceRemaining<=0){G.graceActive=false;const gb=document.getElementById('grace-banner');if(gb)gb.style.display='none';}
+    if(me){G.lives=me.lives;G.alive=me.alive!==false;renderHearts(document.getElementById('g-hearts'),G.lives,G.maxLives);}
+    setTimeout(()=>go(G.alive===false?'s-elim':'s-game'),100); // wie al uit is, ziet na herladen het scherm Geëlimineerd
+    toast('Welkom terug — spel loopt nog!','green');
+  }else{
+    renderLobbyView();renderLobbySettings();
+    go('s-lobby');
+    toast('Terug in de lobby!','green');
+  }
+  saveSession();
 }
 
 // ══════════════════════════════════════════════════════
