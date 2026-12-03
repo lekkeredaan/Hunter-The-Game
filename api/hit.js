@@ -44,11 +44,13 @@ ${sigText}
 Bekijk de foto en beoordeel of de persoon op de foto overeenkomt met dit signalement.
 
 BELANGRIJK:
-- De foto kan van ver zijn (5-25 meter), bewogen, of van achteren, dat is normaal
+- De foto kan van ver zijn (5-25 meter), bewogen, donker, of van achteren — dat is normaal
 - Kijk ALLEEN naar kleding (kleur, type), lichaamsbouw en eventueel zichtbare kenmerken
 - Gezichtsherkenning is NIET nodig en NIET verwacht
 - Wees realistisch: als de kleding duidelijk matcht is dat genoeg
-- Als de foto te onduidelijk is om te beoordelen, geef confidence laag maar geef een eerlijk oordeel
+- Als de foto erg donker of wazig is maar de kleding WEL overeenkomt, geef match true met lage confidence
+- Als je de persoon helemaal niet kunt onderscheiden (bijv. volledig donker), geef match false met confidence 0
+- Als de foto van achteren is: beoordeel alleen wat zichtbaar is (bovenkledij kleur/type, broek, bouw)
 
 Geef je antwoord ALLEEN als JSON (geen extra tekst):
 {"match": true/false, "confidence": 0.0-1.0, "reason": "1-2 zinnen uitleg in het Nederlands over wat je ziet"}`;
